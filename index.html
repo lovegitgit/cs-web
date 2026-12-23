@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>WTBLE CS Monitor</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #FFFFFF;
+      color: #111827;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    .app-shell {
+      display: flex;
+      width: 100%;
+      height: 100%;
+    }
+    .main-area {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: #FFFFFF;
+    }
+    .https-banner {
+      display: none;
+      background: #FFF3CD;
+      color: #7C2D12;
+      border-bottom: 1px solid #F59E0B;
+      padding: 6px 10px;
+      font-size: 12px;
+      line-height: 1.35;
+      z-index: 20;
+    }
+    .tab-page {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      flex-direction: column;
+    }
+    .tab-page.active {
+      display: flex;
+    }
+
+    /* 右侧 NavigationRail (对齐 activity_main.xml) */
+    .nav-rail {
+      width: 68px;
+      flex-shrink: 0;
+      background: #F8FAFC;
+      border-left: 1px solid #E2E8F0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-top: 16px;
+      gap: 10px;
+      user-select: none;
+    }
+    .nav-item {
+      width: 58px;
+      padding: 8px 4px;
+      border-radius: 12px;
+      border: none;
+      background: transparent;
+      color: #475569;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .nav-item.active {
+      background: #DBEAFE;
+      color: #1D4ED8;
+    }
+    .nav-item svg {
+      width: 22px;
+      height: 22px;
+      fill: currentColor;
+    }
+
+    /* 右上角悬浮状态卡片 (对齐 activity_main.xml cardStatus) */
+    .card-status {
+      position: absolute;
+      top: 46px;
+      right: 10px;
+      background: rgba(0, 0, 0, 0.80);
+      border-radius: 8px;
+      padding: 6px 12px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+      cursor: pointer;
+      z-index: 15;
+      font-size: 12px;
+      font-weight: 600;
+      color: #FF4D4F;
+      user-select: none;
+    }
+    .card-status.connected {
+      color: #22C55E;
+    }
+    .card-status.connecting {
+      color: #FBBF24;
+    }
+
+    /* Distance Tab 顶部控制栏 (对齐 fragment_distance.xml) */
+    .dist-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      background: #F0F0F0;
+      border-bottom: 1px solid #D4D4D8;
+      font-size: 12px;
+      color: #111827;
+    }
+    .ctrl-grp {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .ctrl-grp input {
+      width: 44px;
+      padding: 2px 4px;
+      font-size: 12px;
+      border: 1px solid #CBD5E1;
+      border-radius: 4px;
+      background: #FFFFFF;
+      color: #111827;
+      text-align: center;
+    }
+    .auto-y-btn {
+      border: 1px solid #94A3B8;
+      border-radius: 4px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #E2E8F0;
+      color: #334155;
+      cursor: pointer;
+    }
+    .auto-y-btn.on {
+      background: #2563EB;
+      border-color: #1D4ED8;
+      color: #FFFFFF;
+    }
+    .dev-label {
+      font-weight: 700;
+      color: #000000;
+      margin-left: 4px;
+    }
+    .rade-live {
+      font-weight: 700;
+      color: #0000FF;
+    }
+    .rade-live.zero {
+      color: #D97706;
+    }
+    .drop-live {
+      font-weight: 700;
+      color: #15803D;
+    }
+    .drop-live.has-drop {
+      color: #DC2626;
+    }
+    .period-live {
+      color: #475569;
+      font-variant-numeric: tabular-nums;
+    }
+    .chart-wrap {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      background: #FFFFFF;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: pan-y;
+    }
+
+    /* Logs Tab (对齐 fragment_logs.xml + 丢包统计) */
+    .logs-page {
+      padding: 10px;
+      gap: 8px;
+      background: #FFFFFF;
+    }
+    .logs-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .log-btn {
+      border: none;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #111827;
+      background: #D3D3D3;
+    }
+    .log-btn.on {
+      background: #22C55E;
+      color: #052E16;
+    }
+    .log-btn.warn-on {
+      background: #F59E0B;
+      color: #FFFFFF;
+    }
+    .log-btn.action {
+      background: #E2E8F0;
+      color: #1E293B;
+    }
+    .switch-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #334155;
+      margin-left: 2px;
+      cursor: pointer;
+    }
+    .stats-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 6px 8px;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 6px;
+      font-size: 12px;
+      color: #334155;
+      font-variant-numeric: tabular-nums;
+    }
+    .stats-bar .bad {
+      color: #DC2626;
+      font-weight: 700;
+    }
+    .stats-bar .warn {
+      color: #D97706;
+      font-weight: 700;
+    }
+    .log-scroll {
+      flex: 1;
+      min-height: 0;
+      background: #EEEEEE;
+      border: 1px solid #D4D4D8;
+      border-radius: 4px;
+      padding: 8px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      word-break: break-all;
+    }
+    .log-line { margin: 0; padding: 1px 0; color: #111827; }
+    .log-line.common { color: #475569; }
+    .log-line.lowq { color: #B45309; font-weight: 600; }
+    .log-line.drop { color: #DC2626; font-weight: 700; background: #FEE2E2; padding: 1px 4px; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="main-area">
+      <div id="httpsBanner" class="https-banner"></div>
+      <div id="cardStatus" class="card-status" title="点击连接或断开蓝牙">蓝牙未连接 (点击连接)</div>
+
+      <!-- Tab 0: Distance -->
+      <section id="pageDistance" class="tab-page active">
+        <div class="dist-controls">
+          <label class="ctrl-grp">X Pts:<input id="etXMaxPoints" type="number" min="5" max="500" value="40" /></label>
+          <label class="ctrl-grp">Y Min:<input id="etYMin" type="number" step="0.5" value="0" /></label>
+          <label class="ctrl-grp">Y Max:<input id="etYMax" type="number" step="0.5" value="2.0" /></label>
+          <button id="btnAutoY" class="auto-y-btn on" type="button">Auto Y</button>
+          <span id="tvDeviceLabel" class="dev-label">Waiting...</span>
+          <span id="tvRadeLive" class="rade-live">Dist: --</span>
+          <span id="tvDropLive" class="drop-live">Drop: 0</span>
+          <span id="tvPeriodLive" class="period-live">-- ms</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chartCanvas"></canvas>
+        </div>
+      </section>
+
+      <!-- Tab 1: Logs -->
+      <section id="pageLogs" class="tab-page logs-page">
+        <div class="logs-toolbar">
+          <button id="btnLogCs" class="log-btn on">CS</button>
+          <button id="btnOnlyAnom" class="log-btn">仅看丢包/0</button>
+          <button id="btnClearLogs" class="log-btn action">Clear</button>
+          <button id="btnExportCsv" class="log-btn action">CSV</button>
+          <label class="switch-wrap">
+            <input id="switchCommonLog" type="checkbox" checked />
+            <span>Common</span>
+          </label>
+        </div>
+
+        <div class="stats-bar">
+          <span>收包: <strong id="stRx">0</strong></span>
+          <span>丢包: <strong id="stDrop">0</strong></span>
+          <span>0.00帧: <strong id="stZero">0</strong></span>
+          <span>丢包率: <strong id="stLossRate">0.0%</strong></span>
+          <span>最新Seq: <strong id="stSeq">-</strong></span>
+        </div>
+
+        <div id="logScroll" class="log-scroll"></div>
+      </section>
+    </div>
+
+    <!-- 右侧导航栏 (对齐 NavigationRailView) -->
+    <nav class="nav-rail" aria-label="视图切换">
+      <button id="navDistance" class="nav-item active" type="button">
+        <svg viewBox="0 0 24 24"><path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/></svg>
+        <span>Distance</span>
+      </button>
+      <button id="navLogs" class="nav-item" type="button">
+        <svg viewBox="0 0 24 24"><path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg>
+        <span>Logs</span>
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    const SVC_UUID  = '01ff0100-ba5e-f4ee-5ca1-eb1e5e4b1ce0';
+    const CHAR_UUID = '01ff0101-ba5e-f4ee-5ca1-eb1e5e4b1ce0';
+    const MAX_CS_HISTORY = 2000;
+    const MAX_DOM_LOGS   = 800;
+
+    const DEV_MAP = {
+      0x25: 'dev 0',
+      0x38: 'dev 1',
+      0x42: 'dev 2',
+      0x78: 'dev 3'
+    };
+
+    const httpsBanner   = document.getElementById('httpsBanner');
+    const cardStatus    = document.getElementById('cardStatus');
+    const pageDistance  = document.getElementById('pageDistance');
+    const pageLogs      = document.getElementById('pageLogs');
+    const navDistance   = document.getElementById('navDistance');
+    const navLogs       = document.getElementById('navLogs');
+
+    const etXMaxPoints  = document.getElementById('etXMaxPoints');
+    const etYMin        = document.getElementById('etYMin');
+    const etYMax        = document.getElementById('etYMax');
+    const btnAutoY      = document.getElementById('btnAutoY');
+    const tvDeviceLabel = document.getElementById('tvDeviceLabel');
+    const tvRadeLive    = document.getElementById('tvRadeLive');
+    const tvDropLive    = document.getElementById('tvDropLive');
+    const tvPeriodLive  = document.getElementById('tvPeriodLive');
+    const canvas        = document.getElementById('chartCanvas');
+    const ctx           = canvas.getContext('2d');
+
+    const btnLogCs      = document.getElementById('btnLogCs');
+    const btnOnlyAnom   = document.getElementById('btnOnlyAnom');
+    const btnClearLogs  = document.getElementById('btnClearLogs');
+    const btnExportCsv  = document.getElementById('btnExportCsv');
+    const switchCommon  = document.getElementById('switchCommonLog');
+    const logScroll     = document.getElementById('logScroll');
+
+    const stRx          = document.getElementById('stRx');
+    const stDrop        = document.getElementById('stDrop');
+    const stZero        = document.getElementById('stZero');
+    const stLossRate    = document.getElementById('stLossRate');
+    const stSeq         = document.getElementById('stSeq');
+
+    let bleDevice     = null;
+    let bleChar       = null;
+    let isConnected   = false;
+    let isConnecting  = false;
+
+    let loggingCs     = true;
+    let onlyAnom      = false;
+    let commonEnabled = true;
+
+    let csHistory     = [];
+    let allLogs       = [];
+    let autoScroll    = true;
+    let autoY         = true;
+    let viewEndOffset = 0; // 0 = 最新点; >0 = 向左回看点数
+
+    let lastSeq       = null;
+    let rxCount       = 0;
+    let dropCount     = 0;
+    let zeroCount     = 0;
+    let lastRxTs      = 0;
+    let avgPeriod     = 0;
+
+    function nowTimeStr() {
+      const d = new Date();
+      const pad2 = (n) => String(n).padStart(2, '0');
+      const pad3 = (n) => String(n).padStart(3, '0');
+      return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}.${pad3(d.getMilliseconds())}`;
+    }
+
+    function devLabel(mainId) {
+      return DEV_MAP[mainId] || ('0x' + mainId.toString(16));
+    }
+
+    function shouldShowLog(entry) {
+      if (entry.kind === 'common') return commonEnabled && !onlyAnom;
+      if (entry.kind === 'drop' || entry.kind === 'lowq') return loggingCs;
+      if (entry.kind === 'cs') return loggingCs && !onlyAnom;
+      return true;
+    }
+
+    function renderAllLogs() {
+      const frag = document.createDocumentFragment();
+      const visible = [];
+      for (let i = 0; i < allLogs.length; i++) {
+        if (shouldShowLog(allLogs[i])) visible.push(allLogs[i]);
+      }
+      const slice = visible.slice(-MAX_DOM_LOGS);
+      for (const item of slice) {
+        const p = document.createElement('div');
+        p.className = 'log-line ' + item.kind;
+        p.textContent = item.text;
+        frag.appendChild(p);
+      }
+      logScroll.innerHTML = '';
+      logScroll.appendChild(frag);
+      logScroll.scrollTop = logScroll.scrollHeight;
+    }
+
+    function appendLog(kind, text) {
+      const entry = { kind, text };
+      allLogs.push(entry);
+      if (allLogs.length > 3000) allLogs.shift();
+
+      if (pageLogs.classList.contains('active') && shouldShowLog(entry)) {
+        const p = document.createElement('div');
+        p.className = 'log-line ' + kind;
+        p.textContent = text;
+        logScroll.appendChild(p);
+        while (logScroll.childElementCount > MAX_DOM_LOGS) {
+          logScroll.removeChild(logScroll.firstElementChild);
+        }
+        logScroll.scrollTop = logScroll.scrollHeight;
+      }
+    }
+
+    function updateLossStats(seq) {
+      const totalExpected = rxCount + dropCount;
+      const rate = totalExpected > 0 ? ((dropCount / totalExpected) * 100).toFixed(1) : '0.0';
+      stRx.textContent = String(rxCount);
+      stDrop.textContent = String(dropCount);
+      stDrop.className = dropCount > 0 ? 'bad' : '';
+      stZero.textContent = String(zeroCount);
+      stZero.className = zeroCount > 0 ? 'warn' : '';
+      stLossRate.textContent = rate + '%';
+      stLossRate.className = dropCount > 0 ? 'bad' : '';
+      stSeq.textContent = seq == null ? '-' : '#' + seq;
+
+      tvDropLive.textContent = 'Drop: ' + dropCount;
+      tvDropLive.className = 'drop-live' + (dropCount > 0 ? ' has-drop' : '');
+    }
+
+    function setConnUi(state, text) {
+      isConnected = (state === 'connected');
+      isConnecting = (state === 'connecting');
+      cardStatus.className = 'card-status ' + state;
+      cardStatus.textContent = text;
+    }
+
+    function checkEnv() {
+      const host = location.hostname;
+      const isLocal = (host === 'localhost' || host === '127.0.0.1');
+      if (!window.isSecureContext && !isLocal) {
+        httpsBanner.style.display = 'block';
+        httpsBanner.textContent = '当前非 HTTPS 环境，Android Chrome 会禁用蓝牙。请用 HTTPS（如 Cloudflare/GitHub Pages）或 USB chrome://inspect 转发 localhost 打开。';
+      } else if (!navigator.bluetooth) {
+        httpsBanner.style.display = 'block';
+        httpsBanner.textContent = '当前浏览器不支持 Web Bluetooth，请使用 Android Chrome / Edge。';
+      }
+    }
+
+    function onCharacteristicChanged(event) {
+      const dv = event.target.value;
+      if (!dv || dv.byteLength < 23) return;
+      if (dv.getUint8(7) !== 0x15) return;
+
+      const now = performance.now();
+      let dtMs = 0;
+      if (lastRxTs > 0) {
+        dtMs = Math.round(now - lastRxTs);
+        avgPeriod = avgPeriod === 0 ? dtMs : (avgPeriod * 0.8 + dtMs * 0.2);
+      }
+      lastRxTs = now;
+
+      const mainId  = dv.getUint8(0);
+      const counter = (dv.getUint8(2) << 8) | dv.getUint8(3);
+      const radeDis = dv.getUint8(11) + dv.getUint8(12) / 100.0;
+      const rttDis  = dv.getUint8(16) + dv.getUint8(17) / 100.0;
+
+      // 检测 counter 跳号 (16-bit unsigned)
+      if (lastSeq !== null) {
+        const delta = (counter - lastSeq + 65536) & 0xFFFF;
+        if (delta > 1) {
+          const lost = delta - 1;
+          dropCount += lost;
+          appendLog('drop', `[${nowTimeStr()}] [DROP] Seq ${lastSeq} -> ${counter} (lost ${lost})`);
+        }
+      }
+      lastSeq = counter;
+      rxCount++;
+      if (radeDis === 0) zeroCount++;
+
+      csHistory.push({
+        ts: new Date().toISOString(),
+        mainId,
+        counter,
+        radeDis,
+        rttDis,
+        dtMs
+      });
+      if (csHistory.length > MAX_CS_HISTORY) csHistory.shift();
+
+      tvDeviceLabel.textContent = devLabel(mainId);
+      tvRadeLive.textContent = `Dist: ${radeDis.toFixed(2)}m`;
+      tvRadeLive.className = 'rade-live' + (radeDis === 0 ? ' zero' : '');
+      tvPeriodLive.textContent = avgPeriod > 0 ? `${Math.round(avgPeriod)}ms` : '-- ms';
+      updateLossStats(counter);
+
+      const dtStr = dtMs > 0 ? ` dt:${dtMs}ms` : '';
+      const kind = radeDis === 0 ? 'lowq' : 'cs';
+      appendLog(
+        kind,
+        `[${nowTimeStr()}] [0x15 CS] ID:${mainId} Cnt:${counter} Dev:${devLabel(mainId)} RADE:${radeDis.toFixed(2)}m RTT:${rttDis.toFixed(2)}m${dtStr}`
+      );
+
+      if (pageDistance.classList.contains('active')) {
+        drawChart();
+      }
+    }
+
+    async function connectBLE() {
+      if (isConnecting) return;
+      if (!navigator.bluetooth) {
+        appendLog('common', `[${nowTimeStr()}] 浏览器不支持 Web Bluetooth`);
+        return;
+      }
+      try {
+        setConnUi('connecting', '正在扫描 NXP_CS...');
+        appendLog('common', `[${nowTimeStr()}] 开始扫描（过滤 Service UUID）...`);
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ services: [SVC_UUID] }]
+        });
+
+        bleDevice.addEventListener('gattserverdisconnected', () => {
+          setConnUi('', '蓝牙未连接 (点击连接)');
+          bleChar = null;
+          lastSeq = null;
+          lastRxTs = 0;
+          appendLog('common', `[${nowTimeStr()}] 蓝牙已断开`);
+        });
+
+        setConnUi('connecting', '正在连接 GATT...');
+        const server  = await bleDevice.gatt.connect();
+        const service = await server.getPrimaryService(SVC_UUID);
+        bleChar       = await service.getCharacteristic(CHAR_UUID);
+
+        bleChar.addEventListener('characteristicvaluechanged', onCharacteristicChanged);
+        await bleChar.startNotifications();
+
+        lastSeq = null;
+        lastRxTs = 0;
+        avgPeriod = 0;
+        const name = bleDevice.name || 'NXP_CS';
+        setConnUi('connected', `${name} (已连接)`);
+        appendLog('common', `[${nowTimeStr()}] 已连接 ${name} 并开启 Notify`);
+      } catch (err) {
+        setConnUi('', '蓝牙未连接 (点击连接)');
+        appendLog('common', `[${nowTimeStr()}] 连接取消/失败: ${err && err.message ? err.message : err}`);
+      }
+    }
+
+    function disconnectBLE() {
+      try {
+        if (bleChar) {
+          bleChar.removeEventListener('characteristicvaluechanged', onCharacteristicChanged);
+          bleChar = null;
+        }
+        if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+          bleDevice.gatt.disconnect();
+        }
+      } catch (err) {
+        appendLog('common', `[${nowTimeStr()}] 断开异常: ${err}`);
+      }
+      setConnUi('', '蓝牙未连接 (点击连接)');
+    }
+
+    cardStatus.addEventListener('click', () => {
+      if (isConnected) disconnectBLE();
+      else connectBLE();
+    });
+
+    function switchTab(tab) {
+      const isDist = (tab === 'distance');
+      pageDistance.classList.toggle('active', isDist);
+      pageLogs.classList.toggle('active', !isDist);
+      navDistance.classList.toggle('active', isDist);
+      navLogs.classList.toggle('active', !isDist);
+
+      if (isDist) {
+        autoScroll = true;
+        viewEndOffset = 0;
+        drawChart();
+      } else {
+        renderAllLogs();
+      }
+    }
+
+    navDistance.addEventListener('click', () => switchTab('distance'));
+    navLogs.addEventListener('click', () => switchTab('logs'));
+
+    btnLogCs.addEventListener('click', () => {
+      loggingCs = !loggingCs;
+      btnLogCs.classList.toggle('on', loggingCs);
+      renderAllLogs();
+    });
+
+    btnOnlyAnom.addEventListener('click', () => {
+      onlyAnom = !onlyAnom;
+      btnOnlyAnom.classList.toggle('warn-on', onlyAnom);
+      renderAllLogs();
+    });
+
+    switchCommon.addEventListener('change', () => {
+      commonEnabled = switchCommon.checked;
+      renderAllLogs();
+    });
+
+    btnClearLogs.addEventListener('click', () => {
+      allLogs = [];
+      logScroll.innerHTML = '';
+    });
+
+    btnExportCsv.addEventListener('click', () => {
+      if (csHistory.length === 0) {
+        appendLog('common', `[${nowTimeStr()}] 没有可导出的 CS 数据`);
+        return;
+      }
+      const header = 'timestamp,mainId,counter,rade_m,rtt_m,dt_ms\n';
+      const rows = csHistory.map((d) =>
+        `${d.ts},${d.mainId},${d.counter},${d.radeDis.toFixed(2)},${d.rttDis.toFixed(2)},${d.dtMs}`
+      ).join('\n');
+      const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cs_ranging_${Date.now()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      appendLog('common', `[${nowTimeStr()}] 已导出 ${csHistory.length} 条 CSV 记录`);
+    });
+
+    /* 图表绘制 (白底蓝线，对齐 MPAndroidChart DistanceFragment) */
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width  = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w: rect.width, h: rect.height };
+    }
+
+    function drawChart() {
+      const { w, h } = resizeCanvas();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, w, h);
+
+      let xMax = parseInt(etXMaxPoints.value, 10);
+      if (!xMax || xMax < 5) xMax = 40;
+
+      const maxOffset = Math.max(0, csHistory.length - xMax);
+      if (autoScroll) viewEndOffset = 0;
+      else viewEndOffset = Math.max(0, Math.min(maxOffset, viewEndOffset));
+
+      const endIdx   = csHistory.length - viewEndOffset;
+      const startIdx = Math.max(0, endIdx - xMax);
+      const slice    = csHistory.slice(startIdx, endIdx);
+
+      let yMin = 0;
+      let yMax = 2.0;
+      if (autoY) {
+        let peak = 0;
+        for (const d of slice) {
+          if (d.radeDis > peak) peak = d.radeDis;
+        }
+        yMax = Math.max(1.0, Math.ceil((peak * 1.2) * 2) / 2);
+        etYMin.value = '0';
+        etYMax.value = yMax.toFixed(1);
+      } else {
+        yMin = parseFloat(etYMin.value);
+        yMax = parseFloat(etYMax.value);
+        if (Number.isNaN(yMin)) yMin = 0;
+        if (Number.isNaN(yMax) || yMax <= yMin) yMax = yMin + 10;
+      }
+
+      const pad = { l: 42, r: 16, t: 22, b: 26 };
+      const pw = Math.max(10, w - pad.l - pad.r);
+      const ph = Math.max(10, h - pad.t - pad.b);
+
+      /* 网格线 + Y轴刻度 */
+      const yTicks = 5;
+      ctx.font = '11px system-ui, sans-serif';
+      for (let i = 0; i <= yTicks; i++) {
+        const y = pad.t + (ph * i) / yTicks;
+        const val = yMax - ((yMax - yMin) * i) / yTicks;
+        ctx.strokeStyle = '#E5E7EB';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad.l, y);
+        ctx.lineTo(pad.l + pw, y);
+        ctx.stroke();
+        ctx.fillStyle = '#111827';
+        ctx.fillText(val.toFixed(1), 6, y + 4);
+      }
+
+      /* 坐标轴边框 */
+      ctx.strokeStyle = '#9CA3AF';
+      ctx.beginPath();
+      ctx.moveTo(pad.l, pad.t);
+      ctx.lineTo(pad.l, pad.t + ph);
+      ctx.lineTo(pad.l + pw, pad.t + ph);
+      ctx.stroke();
+
+      if (csHistory.length === 0) {
+        ctx.fillStyle = '#6B7280';
+        ctx.fillText('等待 CS 测距数据 (点击右上角连接 NXP_CS)...', pad.l + 10, pad.t + ph / 2);
+        return;
+      }
+
+      const denom = Math.max(1, xMax - 1);
+      const xStep = pw / denom;
+      const toY   = (v) => pad.t + ph - Math.max(0, Math.min(1, (v - yMin) / (yMax - yMin))) * ph;
+
+      /* X 轴垂直网格与序列下标 */
+      const xTicks = 5;
+      for (let i = 0; i <= xTicks; i++) {
+        const x = pad.l + (pw * i) / xTicks;
+        ctx.strokeStyle = '#F3F4F6';
+        ctx.beginPath();
+        ctx.moveTo(x, pad.t);
+        ctx.lineTo(x, pad.t + ph);
+        ctx.stroke();
+        const idxLabel = Math.round(startIdx + (i / xTicks) * (xMax - 1));
+        ctx.fillStyle = '#111827';
+        ctx.fillText(String(idxLabel), x - 8, pad.t + ph + 16);
+      }
+
+      /* 蓝色折线 (Color.BLUE) */
+      ctx.strokeStyle = '#0000FF';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      slice.forEach((d, i) => {
+        const x = pad.l + i * xStep;
+        const y = toY(d.radeDis);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      /* 圆点与数值标签 (每隔适当步长避免过密重叠) */
+      const labelStep = slice.length > 28 ? 2 : 1;
+      ctx.font = '9.5px system-ui, sans-serif';
+      slice.forEach((d, i) => {
+        const x = pad.l + i * xStep;
+        const y = toY(d.radeDis);
+        ctx.fillStyle = d.radeDis === 0 ? '#F59E0B' : '#0000FF';
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (i % labelStep === 0 || i === slice.length - 1 || d.radeDis === 0) {
+          ctx.fillStyle = d.radeDis === 0 ? '#D97706' : '#111827';
+          ctx.fillText(d.radeDis.toFixed(2), x - 10, Math.max(pad.t + 10, y - 6));
+        }
+      });
+
+      /* 左下角图例 (radeDis) */
+      ctx.fillStyle = '#0000FF';
+      ctx.fillRect(pad.l + 6, pad.t + ph - 16, 10, 10);
+      ctx.fillStyle = '#111827';
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillText('radeDis', pad.l + 20, pad.t + ph - 7);
+    }
+
+    /* 图表左右拖拽查看历史 */
+    let dragStartX = null;
+    let dragStartOffset = 0;
+    function startDrag(clientX) {
+      dragStartX = clientX;
+      dragStartOffset = viewEndOffset;
+    }
+    function moveDrag(clientX) {
+      if (dragStartX === null) return;
+      let xMax = parseInt(etXMaxPoints.value, 10);
+      if (!xMax || xMax < 5) xMax = 40;
+      const rect = canvas.getBoundingClientRect();
+      const pxPerPt = Math.max(4, rect.width / xMax);
+      const deltaPts = Math.round((clientX - dragStartX) / pxPerPt);
+      const maxOffset = Math.max(0, csHistory.length - xMax);
+      viewEndOffset = Math.max(0, Math.min(maxOffset, dragStartOffset + deltaPts));
+      autoScroll = (viewEndOffset === 0);
+      drawChart();
+    }
+    function endDrag() { dragStartX = null; }
+
+    canvas.addEventListener('pointerdown', (e) => startDrag(e.clientX));
+    canvas.addEventListener('pointermove', (e) => moveDrag(e.clientX));
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    etXMaxPoints.addEventListener('input', drawChart);
+    [etYMin, etYMax].forEach((el) => {
+      el.addEventListener('input', () => {
+        autoY = false;
+        btnAutoY.classList.remove('on');
+        drawChart();
+      });
+    });
+    btnAutoY.addEventListener('click', () => {
+      autoY = !autoY;
+      btnAutoY.classList.toggle('on', autoY);
+      drawChart();
+    });
+    window.addEventListener('resize', drawChart);
+
+    checkEnv();
+    drawChart();
+    appendLog('common', `[${nowTimeStr()}] 就绪，点击右上角「蓝牙未连接」连接 NXP_CS`);
+  </script>
+</body>
+</html>
