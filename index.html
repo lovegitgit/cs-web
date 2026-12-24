@@ -153,6 +153,19 @@
       border-color: #1D4ED8;
       color: #FFFFFF;
     }
+    .clear-btn {
+      border: 1px solid #94A3B8;
+      border-radius: 4px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #E2E8F0;
+      color: #334155;
+      cursor: pointer;
+    }
+    .clear-btn:active {
+      background: #CBD5E1;
+    }
     .chk-grp {
       display: inline-flex;
       align-items: center;
@@ -305,6 +318,7 @@
           <label class="ctrl-grp">Y Max:<input id="etYMax" type="number" step="0.5" value="2.0" /></label>
           <button id="btnAutoY" class="auto-y-btn on" type="button">Auto Y</button>
           <label class="chk-grp" title="显示/隐藏 RTT 距离折线"><input id="chkShowRtt" type="checkbox" checked />RTT</label>
+          <button id="btnClearChart" class="clear-btn" type="button" title="清除历史数据、统计与绘图">Clear</button>
           <span id="tvDeviceLabel" class="dev-label">Waiting...</span>
           <span id="tvRadeLive" class="rade-live">Dist: --</span>
           <span id="tvRttLive" class="rtt-live">RTT: --</span>
@@ -379,6 +393,7 @@
     const etYMax        = document.getElementById('etYMax');
     const btnAutoY      = document.getElementById('btnAutoY');
     const chkShowRtt    = document.getElementById('chkShowRtt');
+    const btnClearChart = document.getElementById('btnClearChart');
     const tvDeviceLabel = document.getElementById('tvDeviceLabel');
     const tvRadeLive    = document.getElementById('tvRadeLive');
     const tvRttLive     = document.getElementById('tvRttLive');
@@ -422,6 +437,9 @@
     let zeroCount     = 0;
     let lastRxTs      = 0;
     let avgPeriod     = 0;
+    let lastCanvasW   = 0;
+    let lastCanvasH   = 0;
+    let lastCanvasDpr = 0;
 
     function nowTimeStr() {
       const d = new Date();
@@ -696,8 +714,15 @@
     function resizeCanvas() {
       const rect = canvas.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
-      canvas.width  = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      const cw = Math.max(1, Math.floor(rect.width * dpr));
+      const ch = Math.max(1, Math.floor(rect.height * dpr));
+      if (cw !== lastCanvasW || ch !== lastCanvasH || dpr !== lastCanvasDpr) {
+        canvas.width  = cw;
+        canvas.height = ch;
+        lastCanvasW   = cw;
+        lastCanvasH   = ch;
+        lastCanvasDpr = dpr;
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       return { w: rect.width, h: rect.height };
     }
@@ -903,6 +928,24 @@
     chkShowRtt.addEventListener('change', () => {
       showRtt = chkShowRtt.checked;
       tvRttLive.style.display = showRtt ? '' : 'none';
+      drawChart();
+    });
+    btnClearChart.addEventListener('click', () => {
+      csHistory = [];
+      viewEndOffset = 0;
+      autoScroll = true;
+      lastSeq = null;
+      rxCount = 0;
+      dropCount = 0;
+      zeroCount = 0;
+      lastRxTs = 0;
+      avgPeriod = 0;
+      tvRadeLive.textContent = 'Dist: --';
+      tvRadeLive.className = 'rade-live';
+      tvRttLive.textContent = 'RTT: --';
+      tvPeriodLive.textContent = '-- ms';
+      updateLossStats(null);
+      appendLog('common', `[${nowTimeStr()}] 已清除历史数据与绘图`);
       drawChart();
     });
     window.addEventListener('resize', drawChart);
