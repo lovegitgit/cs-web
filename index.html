@@ -153,6 +153,21 @@
       border-color: #1D4ED8;
       color: #FFFFFF;
     }
+    .chk-grp {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 700;
+      color: #334155;
+      cursor: pointer;
+      user-select: none;
+    }
+    .chk-grp input {
+      width: auto;
+      margin: 0;
+      accent-color: #EA580C;
+      cursor: pointer;
+    }
     .dev-label {
       font-weight: 700;
       color: #000000;
@@ -164,6 +179,10 @@
     }
     .rade-live.zero {
       color: #D97706;
+    }
+    .rtt-live {
+      font-weight: 700;
+      color: #EA580C;
     }
     .drop-live {
       font-weight: 700;
@@ -285,8 +304,10 @@
           <label class="ctrl-grp">Y Min:<input id="etYMin" type="number" step="0.5" value="0" /></label>
           <label class="ctrl-grp">Y Max:<input id="etYMax" type="number" step="0.5" value="2.0" /></label>
           <button id="btnAutoY" class="auto-y-btn on" type="button">Auto Y</button>
+          <label class="chk-grp" title="显示/隐藏 RTT 距离折线"><input id="chkShowRtt" type="checkbox" checked />RTT</label>
           <span id="tvDeviceLabel" class="dev-label">Waiting...</span>
           <span id="tvRadeLive" class="rade-live">Dist: --</span>
+          <span id="tvRttLive" class="rtt-live">RTT: --</span>
           <span id="tvDropLive" class="drop-live">Drop: 0</span>
           <span id="tvPeriodLive" class="period-live">-- ms</span>
         </div>
@@ -357,8 +378,10 @@
     const etYMin        = document.getElementById('etYMin');
     const etYMax        = document.getElementById('etYMax');
     const btnAutoY      = document.getElementById('btnAutoY');
+    const chkShowRtt    = document.getElementById('chkShowRtt');
     const tvDeviceLabel = document.getElementById('tvDeviceLabel');
     const tvRadeLive    = document.getElementById('tvRadeLive');
+    const tvRttLive     = document.getElementById('tvRttLive');
     const tvDropLive    = document.getElementById('tvDropLive');
     const tvPeriodLive  = document.getElementById('tvPeriodLive');
     const canvas        = document.getElementById('chartCanvas');
@@ -390,6 +413,7 @@
     let allLogs       = [];
     let autoScroll    = true;
     let autoY         = true;
+    let showRtt       = chkShowRtt.checked;
     let viewEndOffset = 0; // 0 = 最新点; >0 = 向左回看点数
 
     let lastSeq       = null;
@@ -531,6 +555,7 @@
       tvDeviceLabel.textContent = devLabel(mainId);
       tvRadeLive.textContent = `Dist: ${radeDis.toFixed(2)}m`;
       tvRadeLive.className = 'rade-live' + (radeDis === 0 ? ' zero' : '');
+      tvRttLive.textContent = `RTT: ${rttDis.toFixed(2)}m`;
       tvPeriodLive.textContent = avgPeriod > 0 ? `${Math.round(avgPeriod)}ms` : '-- ms';
       updateLossStats(counter);
 
@@ -699,6 +724,7 @@
         let peak = 0;
         for (const d of slice) {
           if (d.radeDis > peak) peak = d.radeDis;
+          if (showRtt && d.rttDis > peak) peak = d.rttDis;
         }
         yMax = Math.max(1.0, Math.ceil((peak * 1.2) * 2) / 2);
         etYMin.value = '0';
@@ -762,6 +788,37 @@
         ctx.fillText(String(idxLabel), x - 8, pad.t + ph + 16);
       }
 
+      const labelStep = slice.length > 28 ? 2 : 1;
+
+      /* RTT 橙色折线 (可选开关，画在 RADE 底层避免遮挡主线) */
+      if (showRtt) {
+        ctx.strokeStyle = '#EA580C';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        slice.forEach((d, i) => {
+          const x = pad.l + i * xStep;
+          const y = toY(d.rttDis);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        ctx.font = '9.5px system-ui, sans-serif';
+        slice.forEach((d, i) => {
+          const x = pad.l + i * xStep;
+          const y = toY(d.rttDis);
+          ctx.fillStyle = '#EA580C';
+          ctx.beginPath();
+          ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (i % labelStep === 0 || i === slice.length - 1) {
+            ctx.fillStyle = '#C2410C';
+            ctx.fillText(d.rttDis.toFixed(2), x - 10, Math.min(pad.t + ph - 4, y + 12));
+          }
+        });
+      }
+
       /* 蓝色折线 (Color.BLUE) */
       ctx.strokeStyle = '#0000FF';
       ctx.lineWidth = 2;
@@ -775,7 +832,6 @@
       ctx.stroke();
 
       /* 圆点与数值标签 (每隔适当步长避免过密重叠) */
-      const labelStep = slice.length > 28 ? 2 : 1;
       ctx.font = '9.5px system-ui, sans-serif';
       slice.forEach((d, i) => {
         const x = pad.l + i * xStep;
@@ -791,12 +847,18 @@
         }
       });
 
-      /* 左下角图例 (radeDis) */
+      /* 左下角图例 (radeDis / rttDis) */
       ctx.fillStyle = '#0000FF';
       ctx.fillRect(pad.l + 6, pad.t + ph - 16, 10, 10);
       ctx.fillStyle = '#111827';
       ctx.font = '11px system-ui, sans-serif';
       ctx.fillText('radeDis', pad.l + 20, pad.t + ph - 7);
+      if (showRtt) {
+        ctx.fillStyle = '#EA580C';
+        ctx.fillRect(pad.l + 70, pad.t + ph - 16, 10, 10);
+        ctx.fillStyle = '#111827';
+        ctx.fillText('rttDis', pad.l + 84, pad.t + ph - 7);
+      }
     }
 
     /* 图表左右拖拽查看历史 */
@@ -836,6 +898,11 @@
     btnAutoY.addEventListener('click', () => {
       autoY = !autoY;
       btnAutoY.classList.toggle('on', autoY);
+      drawChart();
+    });
+    chkShowRtt.addEventListener('change', () => {
+      showRtt = chkShowRtt.checked;
+      tvRttLive.style.display = showRtt ? '' : 'none';
       drawChart();
     });
     window.addEventListener('resize', drawChart);
